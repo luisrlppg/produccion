@@ -195,6 +195,81 @@
 </div>
 {% endif %}
 
+{# ── Producción por máquina de cepillo ────────────────────────────────────── #}
+{% if stats.machine_stats %}
+<div class="section-card">
+    <h3>Producción por máquina de cepillo <span style="font-size:.8rem; font-weight:400; color:#718096;">(uds / hora)</span></h3>
+
+    <div style="overflow-x:auto; margin-bottom:28px;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Máquina</th>
+                    <th style="text-align:right;">Reportes</th>
+                    <th style="text-align:right;">Total uds</th>
+                    <th style="text-align:right;">Prom/hora</th>
+                    <th style="text-align:right;">Mín/hora</th>
+                    <th style="text-align:right;">Máx/hora</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in stats.machine_stats %}
+                <tr>
+                    <td style="font-weight:600;">{{ m.label }}</td>
+                    <td style="text-align:right;">{{ m.reports }}</td>
+                    <td style="text-align:right; font-weight:700; color:#2b6cb0;">{{ "{:,}".format(m.total) }}</td>
+                    <td style="text-align:right; color:#276749; font-weight:600;">{{ m.avg_per_hour }}</td>
+                    <td style="text-align:right; color:#c53030;">{{ m.min_per_hour }}</td>
+                    <td style="text-align:right; color:#2f855a;">{{ m.max_per_hour }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h3 style="margin-top:8px;">Escenarios de producción por turno <span style="font-size:.8rem; font-weight:400; color:#718096;">(unidades estimadas)</span></h3>
+    <div style="overflow-x:auto; margin-bottom:28px;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Máquina</th>
+                    <th>Turno</th>
+                    <th style="text-align:right;">Horas</th>
+                    <th style="text-align:right;">🔻 Pesimista</th>
+                    <th style="text-align:right;">Promedio</th>
+                    <th style="text-align:right;">🔺 Optimista</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in stats.machine_stats %}
+                {% set outer = loop %}
+                {% for sc in m.scenarios %}
+                <tr>
+                    <td style="font-weight:600;">{{ m.label if outer.first else '' }}</td>
+                    <td>
+                        {% if sc.shift == 'Matutino' %}🌅
+                        {% elif sc.shift == 'Vespertino' %}🌇
+                        {% elif sc.shift == 'Nocturno' %}🌙
+                        {% else %}🔄{% endif %}
+                        {{ sc.shift }}
+                    </td>
+                    <td style="text-align:right;">{{ sc.hours }}</td>
+                    <td style="text-align:right; color:#c53030;">{{ "{:,}".format(sc.pessimistic) }}</td>
+                    <td style="text-align:right; font-weight:700;">{{ "{:,}".format(sc.average) }}</td>
+                    <td style="text-align:right; color:#2f855a;">{{ "{:,}".format(sc.optimistic) }}</td>
+                </tr>
+                {% endfor %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="chart-wrap">
+        <canvas id="chartMachines"></canvas>
+    </div>
+</div>
+{% endif %}
+
 {# ── Máquinas ──────────────────────────────────────────────────────────────── #}
 {% if stats.brush_types or stats.brush_colors %}
 <div class="stats-row-2">
@@ -454,6 +529,42 @@ makeChart('chartBrushColor', 'doughnut',
         borderWidth: 2,
     }],
     {}
+);
+{% endif %}
+
+// Producción por máquina de cepillo
+{% if stats.machine_stats %}
+makeChart('chartMachines', 'bar',
+    {{ stats.machine_stats | map(attribute='label') | list | tojson }},
+    [
+        {
+            label: 'Prom/hora',
+            data:  {{ stats.machine_stats | map(attribute='avg_per_hour') | list | tojson }},
+            backgroundColor: 'rgba(102,126,234,.7)',
+            borderColor: '#667eea',
+            borderWidth: 1,
+            borderRadius: 4,
+        },
+        {
+            label: 'Mín/hora',
+            data:  {{ stats.machine_stats | map(attribute='min_per_hour') | list | tojson }},
+            backgroundColor: 'rgba(252,129,129,.7)',
+            borderColor: '#fc8181',
+            borderWidth: 1,
+            borderRadius: 4,
+        },
+        {
+            label: 'Máx/hora',
+            data:  {{ stats.machine_stats | map(attribute='max_per_hour') | list | tojson }},
+            backgroundColor: 'rgba(72,187,120,.7)',
+            borderColor: '#48bb78',
+            borderWidth: 1,
+            borderRadius: 4,
+        }
+    ],
+    { scales: { y: { beginAtZero: true, ticks: { font: { size: 11 } },
+                     title: { display: true, text: 'uds/hora', font: { size: 10 } } },
+                x: { ticks: { font: { size: 11 } } } } }
 );
 {% endif %}
 

@@ -239,6 +239,62 @@ def production_stats():
             'chart_series': chart_series,  # {turno: [val|None, ...]}
         })
 
+    # ── Estadísticas por máquina de cepillo (M1/M2/M3) ────────────────────────
+    # Muestras de uds/hora por máquina (solo turnos donde produjo > 0)
+    machine_samples = defaultdict(list)
+    machine_totals  = defaultdict(int)
+    for r in reports:
+        turno = r.get('turno', '')
+        hours = _shift_hours_for_shift(turno)
+        if hours <= 0:
+            continue
+        per_machine = defaultdict(int)
+        for m in parse_maquinas(r):
+            try:
+                num = int(m.get('maquina', 0))
+            except (ValueError, TypeError):
+                continue
+            qty = _int(m.get('cantidad', 0))
+            if num in (1, 2, 3) and qty > 0:
+                per_machine[num] += qty
+        for num, qty in per_machine.items():
+            if qty > 0:
+                machine_samples[num].append(qty / hours)
+                machine_totals[num] += qty
+
+    scenario_shifts = [('Matutino', 8.0), ('Vespertino', 7.5)]
+    if any(r.get('turno') == 'Nocturno' for r in reports):
+        scenario_shifts.append(('Nocturno', 8.0))
+
+    machine_stats = []
+    for num in (1, 2, 3):
+        samples = machine_samples.get(num, [])
+        if not samples:
+            continue
+        avg_h = sum(samples) / len(samples)
+        min_h = min(samples)
+        max_h = max(samples)
+        scenarios = [
+            {
+                'shift':       name,
+                'hours':       hours,
+                'pessimistic': round(min_h * hours),
+                'average':     round(avg_h * hours),
+                'optimistic':  round(max_h * hours),
+            }
+            for name, hours in scenario_shifts
+        ]
+        machine_stats.append({
+            'machine':      num,
+            'label':        f'Máquina {num}',
+            'reports':      len(samples),
+            'total':        machine_totals[num],
+            'avg_per_hour': round(avg_h, 2),
+            'min_per_hour': round(min_h, 2),
+            'max_per_hour': round(max_h, 2),
+            'scenarios':    scenarios,
+        })
+
     recent = sorted(reports, key=lambda x: x.get('timestamp', ''), reverse=True)[:5]
     # Convertir a formato compatible con el template
     recent_fmt = [_db_row_to_csv_dict(r) for r in recent]
@@ -271,6 +327,7 @@ def production_stats():
         'worst_day':           worst_day,
         'recent':              recent_fmt,
         'section_stats':       section_stats,
+        'machine_stats':       machine_stats,
     }
 
     return render_template('reports/panel_production_stats.html',
